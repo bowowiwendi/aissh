@@ -43,6 +43,24 @@ if ! id "$USER_NAME" &>/dev/null; then
 fi
 echo "$USER_NAME:$USER_PASS" | chpasswd
 
+# --- User SSH tambahan dari variable privat SSH_USERS_HASHED ---
+# Format per baris: username:hashpassword:expiry_epoch_days (expiry boleh kosong)
+# Hash TIDAK disimpan di repo; hanya dibaca dari variable Railway saat startup.
+if [ -n "$SSH_USERS_HASHED" ]; then
+    echo "[*] Menyiapkan user SSH tambahan..."
+    printf '%s\n' "$SSH_USERS_HASHED" | while IFS=: read -r U H EXP; do
+        [ -z "$U" ] && continue
+        if ! id "$U" >/dev/null 2>&1; then
+            adduser -D -s /bin/false "$U" 2>/dev/null || adduser -D "$U"
+        fi
+        echo "$U:$H" | chpasswd -e
+        if [ -n "$EXP" ]; then
+            awk -F: -v OFS=: -v u="$U" -v e="$EXP" '$1==u{$8=e} {print}' /etc/shadow > /etc/shadow.tmp && cat /etc/shadow.tmp > /etc/shadow && rm -f /etc/shadow.tmp
+        fi
+        echo "[*] User SSH siap: $U"
+    done
+fi
+
 echo "[*] Membuat Banner Rapi untuk OpenSSH..."
 cat << 'EOF' > /etc/ssh/ssh_banner
 ==================================================
